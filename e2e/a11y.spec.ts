@@ -247,6 +247,13 @@ test('supports keyboard navigation with a visible focus outline', async ({ page,
   await readyDownload;
 
   await page.keyboard.press('Tab');
+  const solidarityButton = page.getByRole('button', { name: 'For Solidarity Tech (5)' });
+  await expect(solidarityButton).toBeFocused();
+  const solidarityDownload = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  expect((await solidarityDownload).suggestedFilename()).toMatch(/-ready-solidarity-tech\.csv$/);
+
+  await page.keyboard.press('Tab');
   const reviewButton = page.getByRole('button', { name: 'To review (8)' });
   await expect(reviewButton).toBeFocused();
   const reviewDownload = page.waitForEvent('download');
