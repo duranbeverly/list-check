@@ -20,7 +20,7 @@ The review table groups shared email and phone findings where possible, and show
 
 - It doesn't merge or remove people from your list.
 - It doesn't upload your CSV or send it to a server.
-- It doesn't connect to your texting platform or any account.
+- It doesn't connect to your texting platform or any account. The optional Action Network check below only downloads opt-outs; it never sends your list anywhere.
 
 Your selected CSV is read in your browser. Downloads are created on your device. The sample list is a static file served by this site.
 
@@ -33,6 +33,14 @@ CSV file → decode text → parse rows → map columns → confirm opt-outs if 
 ```
 
 The browser reads and processes your list locally in a Web Worker, which keeps the page responsive during larger checks. Your file and results are not uploaded or sent to an account or service. The only network request involved in trying the sample is for the sample CSV hosted with this site.
+
+## Optional: Action Network opt-outs
+
+Opt-outs don't travel between tools. Someone who unsubscribed in Action Network can still end up on a list exported from another system. When this check is turned on, List Check also blocks anyone who opted out in Action Network.
+
+- **How it stays private:** a small companion server (list-check-optout) keeps a synced copy of Action Network opt-outs as SHA-256 hashes. The page downloads those hashes and matches them in the Web Worker. Your list never leaves your browser.
+- **What staff see:** people who opted out there are labeled "Opted out in Action Network." If anyone sharing that number opted out, everyone on it is kept out of texts, same as today. The results say how fresh the opt-outs are, or that only your file was used if the server can't be reached.
+- **How to turn it on:** build with `VITE_OPTOUT_API_URL=https://your-server.example`. The Content Security Policy then allows that one extra origin. Without it, List Check makes no extra requests and works exactly as before.
 
 ## Privacy
 

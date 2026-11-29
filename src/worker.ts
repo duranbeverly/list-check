@@ -3,6 +3,7 @@ import Papa from 'papaparse';
 import { guessColumns, inferOptOutMode } from './columns';
 import { decodeCsvBytes } from './csv';
 import { MAX_CSV_ROWS, MAX_FILE_BYTES } from './limits';
+import { findExternalOptOutPhones } from './externalOptOuts';
 import {
   checkList,
   findDuplicates,
@@ -31,6 +32,8 @@ interface WorkerScope {
 const workerScope = self as unknown as WorkerScope;
 let currentList: ParsedList | null = null;
 let currentRequestId = 0;
+// Hashed Action Network opt-outs sent with the file (empty when that sync is off).
+let externalOptOutHashes: ReadonlySet<string> = new Set();
 
 function respond(message: WorkerResponse) {
   workerScope.postMessage(message);
@@ -141,12 +144,20 @@ function sendError(id: number, message: string, title?: string, columns?: string
   respond({ id, type: 'error', message, title, columns });
 }
 
-function createReport(columns: ColumnMapping, mappingMessage: string) {
+async function createReport(columns: ColumnMapping, mappingMessage: string) {
   const list = currentList;
   if (!list) return;
+  const requestId = currentRequestId;
 
   const members = toMembers(list.rows, columns, list.rowsWithExtraValues);
-  const buckets = checkList(members, findDuplicates(members));
+  const externalPhones = await findExternalOptOutPhones(members, externalOptOutHashes);
+  // A newer file or choice arrived while hashing: drop this stale result.
+  if (requestId !== currentRequestId || currentList !== list) return;
+  const buckets = checkList(members, findDuplicates(members), externalPhones);
+  if (externalOptOutHashes.size > 0) {
+    const blocked = buckets.optedOut.filter((member) => member.reasons.includes('opted out in Action Network')).length;
+    mappingMessage = `${mappingMessage} ${blocked === 1 ? '1 person' : `${blocked} people`} on this list opted out in Action Network.`;
+  }
   currentList = { ...list, columns };
   respond({
     id: currentRequestId,
@@ -201,7 +212,7 @@ function resolveOptOut(resolution: Extract<WorkerRequest, { type: 'resolve-opt-o
     return;
   }
 
-  createReport(columns, mappingMessage);
+  reportOrFail(columns, mappingMessage, currentRequestId);
 }
 
 function previewOptOutColumn(id: number, column: string) {
@@ -339,7 +350,13 @@ function createParsedList(file: File, encodingNote: string, parsed: NormalizedCs
     });
     return;
   }
-  createReport(columns, `Using the ${columns.optOut} column for opt-outs.`);
+  reportOrFail(columns, `Using the ${columns.optOut} column for opt-outs.`, id);
+}
+
+function reportOrFail(columns: ColumnMapping, mappingMessage: string, id: number) {
+  createReport(columns, mappingMessage).catch(() => {
+    sendError(id, 'Could not check this file. Try a smaller CSV.');
+  });
 }
 
 async function readFileBytes(file: File, id: number): Promise<Uint8Array | null> {
@@ -385,6 +402,7 @@ async function processFile(file: File, id: number) {
 
 workerScope.onmessage = (event) => {
   if (event.data.type === 'process') {
+    externalOptOutHashes = new Set(event.data.externalOptOutHashes ?? []);
     processFile(event.data.file, event.data.id).catch(() => {
       sendError(event.data.id, 'Could not check this file. Try a smaller CSV.');
     });

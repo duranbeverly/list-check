@@ -6,7 +6,8 @@ export type OptOutResolution =
   | { column: null; mode: 'none' };
 
 export type WorkerRequest =
-  | { id: number; type: 'process'; file: File }
+  // externalOptOutHashes: hashed Action Network opt-outs, when that sync is turned on.
+  | { id: number; type: 'process'; file: File; externalOptOutHashes?: string[] }
   | { id: number; type: 'preview-opt-out-column'; column: string }
   | { id: number; type: 'resolve-opt-out'; resolution: OptOutResolution };
 

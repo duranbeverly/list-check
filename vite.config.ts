@@ -1,4 +1,11 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+
+// Optional Action Network opt-out sync: the only extra origin the page may contact.
+const optOutApiOrigin = (() => {
+  const url = loadEnv('production', process.cwd(), 'VITE_').VITE_OPTOUT_API_URL;
+  return url ? new URL(url).origin : '';
+})();
 
 // Strict CSP only on the published build; Vite's dev server injects inline styles.
 const CONTENT_SECURITY_POLICY = [
@@ -7,7 +14,7 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self'${optOutApiOrigin ? ` ${optOutApiOrigin}` : ''}`,
   "worker-src 'self'",
   "form-action 'none'",
   "base-uri 'none'",

@@ -242,15 +242,21 @@ export function findDuplicates(members: Member[]): DuplicateGroup[] {
 }
 
 // Put each member in exactly one safety bucket and explain the decision.
-export function checkList(members: Member[], duplicateGroups: DuplicateGroup[]): MemberBuckets {
+// externalOptOutPhones: clean numbers that opted out in Action Network (empty when the sync is off).
+export function checkList(
+  members: Member[],
+  duplicateGroups: DuplicateGroup[],
+  externalOptOutPhones: ReadonlySet<string> = new Set(),
+): MemberBuckets {
   const optOutByRow = new Map<number, OptOutDecision>();
   const optedOutRowsByPhone = new Map<string, number[]>();
+  const isExternalOptOut = (member: Member) => member.phone?.ok === true && externalOptOutPhones.has(member.phone.phone);
 
   for (const member of members) {
     const decision = isOptOut(member.optOut, member.optOutMode, member.optOutValues);
     optOutByRow.set(member.row, decision);
 
-    if (member.phone?.ok && decision === true) {
+    if (member.phone?.ok && (decision === true || isExternalOptOut(member))) {
       addToGroup(optedOutRowsByPhone, member.phone.phone, member.row);
     }
   }
@@ -303,12 +309,16 @@ export function checkList(members: Member[], duplicateGroups: DuplicateGroup[]):
     if (decision === true) {
       reasons.push(`opted out: ${member.optOut.trim()}`);
     }
+    const externalOptOut = isExternalOptOut(member);
+    if (externalOptOut) {
+      reasons.push('opted out in Action Network');
+    }
     for (const row of sharedOptOutRows) {
       reasons.push(`shared phone with opted-out row ${row}`);
     }
 
     const checkedMember = { ...member, reasons };
-    if (decision === true || sharedOptOutRows.length > 0) {
+    if (decision === true || externalOptOut || sharedOptOutRows.length > 0) {
       buckets.optedOut.push(checkedMember);
     } else if ((member.phone !== null && !member.phone.ok) || typeof decision === 'object' || reasons.length > 0) {
       buckets.needsReview.push(checkedMember);

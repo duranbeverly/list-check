@@ -5,6 +5,8 @@
 - Add explicit checkboxes for custom opt-out values so organizers can identify unfamiliar stop labels.
 - Clarify opt-out, results, error, and empty-list messages across desktop and phone layouts.
 - Improve mobile review labels, privacy-state messaging, and local help affordances.
+- Optional Action Network opt-out check: when `VITE_OPTOUT_API_URL` is set, block people who opted out in Action Network. Only hashed opt-outs are downloaded; lists never leave the browser.
+- Results say how fresh the Action Network opt-outs are, and fall back to the file alone if the server can't be reached.
 
 ## [1.0.0] - Unreleased
 

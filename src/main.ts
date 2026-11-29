@@ -2,6 +2,7 @@
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
+import { describeExternalOptOuts, loadExternalOptOuts } from './externalOptOuts';
 import { getFileError } from './fileValidation';
 import { connectProcessing } from './processing';
 import { connectNavigation } from './ui/navigation';
@@ -11,6 +12,9 @@ import { connectUpload } from './ui/upload';
 import type { WorkerRequest, WorkerResultResponse } from './workerProtocol';
 
 let requestId = 0;
+// Loads once per visit. Stays 'off' (no request at all) unless VITE_OPTOUT_API_URL was set at build time.
+const externalOptOuts = loadExternalOptOuts();
+const externalOptOutNote = document.getElementById('external-opt-outs');
 
 const upload = connectUpload({
   file: processFile,
@@ -76,6 +80,14 @@ function handleWorkerResponse(response: WorkerResultResponse) {
     return;
   }
   reportController.handleResponse(response);
+  if (response.type === 'result') void showExternalOptOutNote();
+}
+
+async function showExternalOptOutNote() {
+  if (!externalOptOutNote) return;
+  const text = describeExternalOptOuts(await externalOptOuts);
+  externalOptOutNote.textContent = text;
+  externalOptOutNote.hidden = text === '';
 }
 
 function processFile(file: File) {
@@ -92,8 +104,12 @@ function processFile(file: File) {
   }
 
   const id = requestId;
+  if (externalOptOutNote) externalOptOutNote.hidden = true;
   upload.setStatus('Checking your list…');
-  processing.start(id, file);
+  void externalOptOuts.then((state) => {
+    if (id !== requestId) return;
+    processing.start(id, file, state.kind === 'loaded' ? state.data.hashes : []);
+  });
 }
 
 function resolveOptOut(resolution: Extract<WorkerRequest, { type: 'resolve-opt-out' }>['resolution']) {

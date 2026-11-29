@@ -57,10 +57,10 @@ export function connectProcessing(callbacks: ProcessingCallbacks) {
   }
 
   return {
-    start(id: number, file: File) {
+    start(id: number, file: File, externalOptOutHashes: string[] = []) {
       stop();
       startProgress(id);
-      const request: WorkerRequest = { id, type: 'process', file };
+      const request: WorkerRequest = { id, type: 'process', file, externalOptOutHashes };
       createWorker(id).postMessage(request);
     },
     resolve(id: number, resolution: OptOutResolution) {
