@@ -1,5 +1,5 @@
 // Render the checked-list summary, download guidance, and grouped review details.
-import { formatReviewReason } from '../rules';
+import { countOptOutSources, describeOptOutSources, formatReviewReason } from '../rules';
 import type { MemberBuckets } from '../types';
 import { getRequiredElement } from './dom';
 
@@ -34,6 +34,7 @@ const reviewCaption = getRequiredElement('review-caption', HTMLTableCaptionEleme
 const reviewBody = getRequiredElement('review-table-body', HTMLTableSectionElement);
 const reviewEmpty = getRequiredElement('review-empty', HTMLParagraphElement);
 const reviewNote = getRequiredElement('review-note', HTMLParagraphElement);
+const optOutSources = getRequiredElement('opt-out-sources', HTMLParagraphElement);
 const nextStep = getRequiredElement('next-step-text', HTMLSpanElement);
 const nextStepIcon = getRequiredElement('all-ready-icon', SVGSVGElement);
 const resultsCard = getRequiredElement('results-card', HTMLElement);
@@ -340,6 +341,8 @@ export const resultsView: ResultsView = {
     optOutNote.textContent = optOutColumn ? `opt-outs from ${optOutColumn}` : 'No opt-out column';
     reportNotes.textContent = [phoneNote, encodingNote].filter(Boolean).join(' ');
     summary.textContent = `${buckets.ready.length} ready, ${buckets.needsReview.length} to review, ${buckets.optedOut.length} opted out.`;
+    optOutSources.textContent = describeOptOutSources(countOptOutSources(buckets.optedOut));
+    optOutSources.hidden = optOutSources.textContent === '';
     setNextStep(buckets);
     renderReviewTable(buckets);
   },
@@ -357,6 +360,8 @@ export const resultsView: ResultsView = {
     summary.textContent = '';
     nextStep.textContent = '';
     nextStepIcon.toggleAttribute('hidden', true);
+    optOutSources.textContent = '';
+    optOutSources.hidden = true;
     reviewBody.replaceChildren();
     reviewTable.hidden = true;
     reviewEmpty.hidden = true;

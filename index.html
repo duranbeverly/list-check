@@ -224,6 +224,9 @@
         </div>
         <fieldset class="opt-out-options">
           <legend><h1 id="opt-out-question" tabindex="-1">Which is true for this list?</h1></legend>
+          <p id="opt-out-external-note" class="external-setup-note" hidden>
+            Action Network opt-outs are always checked too, whatever you choose here.
+          </p>
           <p id="opt-out-warning" class="opt-out-warning"></p>
           <div id="opt-out-column-card" class="opt-out-choice-card">
             <label class="opt-out-choice" for="has-opt-out-column">
@@ -291,7 +294,14 @@
           </div>
           <a id="check-another" class="button-secondary" href="#upload-zone">Check another file</a>
         </div>
-        <p id="external-opt-outs" class="opt-out-note" hidden></p>
+        <div id="external-opt-outs" class="external-opt-outs" hidden>
+          <p class="external-opt-outs-line">
+            <span id="external-opt-outs-badge" class="external-badge"></span>
+            <span id="external-opt-outs-text"></span>
+          </p>
+          <button id="request-sync" class="button-secondary" type="button" hidden>Request a sync</button>
+          <p id="request-sync-status" class="external-opt-outs-status" role="status" aria-live="polite"></p>
+        </div>
         <p id="summary" class="visually-hidden" aria-live="polite"></p>
 
         <div class="stat-tiles" aria-label="List results">
@@ -324,6 +334,7 @@
             </span>
           </div>
         </div>
+        <p id="opt-out-sources" class="opt-out-sources" hidden></p>
 
         <section id="next-step-panel" class="next-step-panel">
           <p id="next-step" class="next-step">
@@ -332,8 +343,16 @@
             </svg>
             <span id="next-step-text"></span>
           </p>
+          <div id="confirm-gate" class="confirm-gate" hidden>
+            <label for="confirm-gate-input">Type CONTINUE to download the ready list anyway</label>
+            <p id="confirm-gate-hint" class="confirm-gate-hint">
+              Action Network opt-outs couldn't be fully checked, so people who opted out there may still be on the ready list.
+            </p>
+            <input id="confirm-gate-input" type="text" autocomplete="off" spellcheck="false" aria-describedby="confirm-gate-hint">
+          </div>
           <div class="download-actions">
             <button type="button" id="download-ready" class="button-primary" hidden></button>
+            <button type="button" id="download-solidarity-tech" class="button-secondary" hidden></button>
             <button type="button" id="download-review" class="button-secondary" hidden></button>
             <button type="button" id="download-opted-out" class="button-secondary" hidden></button>
           </div>

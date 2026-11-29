@@ -65,6 +65,43 @@ export async function findExternalOptOutPhones(
   return matched;
 }
 
+// Staff can ask for a fresh sync from the page. The server allows one start per 5 minutes.
+export async function requestSync(
+  apiUrl: string = OPT_OUT_API_URL,
+  fetchImpl: typeof fetch = fetch,
+): Promise<'started' | 'already_recent' | 'failed'> {
+  if (!apiUrl) return 'failed';
+  try {
+    const response = await fetchImpl(`${apiUrl.replace(/\/$/, '')}/api/suppression/request-sync`, { method: 'POST' });
+    if (!response.ok) return 'failed';
+    const { status } = (await response.json()) as { status: string };
+    return status === 'started' || status === 'already_recent' ? status : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+// When Action Network opt-outs can't be trusted, staff must type CONTINUE before downloading
+// the ready list: a failed sync, data over 72 hours old, no sync yet, or the server unreachable.
+export function needsTypedConfirmation(state: ExternalOptOutState): boolean {
+  if (state.kind === 'off') return false;
+  if (state.kind === 'unreachable') return true;
+  return state.data.freshness === 'critical' || state.data.freshness === 'never_synced';
+}
+
+// Offer "Request a sync" whenever the data isn't fresh.
+export function canRequestSync(state: ExternalOptOutState): boolean {
+  return state.kind === 'loaded' && state.data.freshness !== 'fresh';
+}
+
+export type ExternalOptOutTone = 'ok' | 'warning' | 'error';
+
+export function externalOptOutTone(state: ExternalOptOutState): ExternalOptOutTone {
+  if (state.kind !== 'loaded') return 'error';
+  if (state.data.freshness === 'fresh') return 'ok';
+  return state.data.freshness === 'stale' ? 'warning' : 'error';
+}
+
 // Plain-language status for the results page.
 export function describeExternalOptOuts(state: ExternalOptOutState, now: Date = new Date()): string {
   if (state.kind === 'off') return '';

@@ -3,7 +3,13 @@ import Papa from 'papaparse';
 import { describe, expect, it } from 'vitest';
 import { guessColumns } from '../src/columns';
 import {
+  canRequestSync,
   describeExternalOptOuts,
+  needsTypedConfirmation,
+  requestSync,
+  type ExternalOptOutState,
+  type ExternalOptOuts,
+  type Freshness,
   findExternalOptOutPhones,
   hashPhone,
   loadExternalOptOuts,
@@ -69,5 +75,34 @@ describe('Action Network opt-outs', () => {
     expect(describeExternalOptOuts(loaded('fresh', 0.1), now)).toBe('Also checked Action Network opt-outs, synced 6 minutes ago.');
     expect(describeExternalOptOuts(loaded('stale', 30), now)).toContain("won't be caught yet");
     expect(describeExternalOptOuts(loaded('critical', 80), now)).toContain('out of date (last synced 3 days ago)');
+  });
+});
+
+describe('freshness gating', () => {
+  const loaded = (freshness: Freshness): ExternalOptOutState => ({
+    kind: 'loaded',
+    data: { source: 'Action Network', hashes: [], lastGoodSyncAt: '2026-11-28T12:00:00Z', freshness } as ExternalOptOuts,
+  });
+
+  it('asks for CONTINUE only when Action Network opt-outs cannot be trusted', () => {
+    expect(needsTypedConfirmation({ kind: 'off' })).toBe(false);
+    expect(needsTypedConfirmation(loaded('fresh'))).toBe(false);
+    expect(needsTypedConfirmation(loaded('stale'))).toBe(false);
+    expect(needsTypedConfirmation(loaded('critical'))).toBe(true);
+    expect(needsTypedConfirmation({ kind: 'unreachable' })).toBe(true);
+  });
+
+  it('offers a sync request whenever the data is not fresh', () => {
+    expect(canRequestSync(loaded('fresh'))).toBe(false);
+    expect(canRequestSync(loaded('stale'))).toBe(true);
+    expect(canRequestSync(loaded('critical'))).toBe(true);
+  });
+
+  it('reports a sync request result in one word', async () => {
+    const ok = (async () => new Response(JSON.stringify({ status: 'started' }))) as typeof fetch;
+    const down = (async () => { throw new Error('offline'); }) as typeof fetch;
+    expect(await requestSync('https://api.example', ok)).toBe('started');
+    expect(await requestSync('https://api.example', down)).toBe('failed');
+    expect(await requestSync('', ok)).toBe('failed');
   });
 });

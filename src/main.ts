@@ -2,7 +2,8 @@
 import '@fontsource/atkinson-hyperlegible/400.css';
 import '@fontsource/atkinson-hyperlegible/700.css';
 import './style.css';
-import { describeExternalOptOuts, loadExternalOptOuts } from './externalOptOuts';
+import { loadExternalOptOuts } from './externalOptOuts';
+import { externalOptOutStatus } from './ui/externalOptOutStatus';
 import { getFileError } from './fileValidation';
 import { connectProcessing } from './processing';
 import { connectNavigation } from './ui/navigation';
@@ -14,7 +15,7 @@ import type { WorkerRequest, WorkerResultResponse } from './workerProtocol';
 let requestId = 0;
 // Loads once per visit. Stays 'off' (no request at all) unless VITE_OPTOUT_API_URL was set at build time.
 const externalOptOuts = loadExternalOptOuts();
-const externalOptOutNote = document.getElementById('external-opt-outs');
+void externalOptOuts.then(externalOptOutStatus.showSetupNote);
 
 const upload = connectUpload({
   file: processFile,
@@ -84,10 +85,7 @@ function handleWorkerResponse(response: WorkerResultResponse) {
 }
 
 async function showExternalOptOutNote() {
-  if (!externalOptOutNote) return;
-  const text = describeExternalOptOuts(await externalOptOuts);
-  externalOptOutNote.textContent = text;
-  externalOptOutNote.hidden = text === '';
+  externalOptOutStatus.show(await externalOptOuts);
 }
 
 function processFile(file: File) {
@@ -104,7 +102,7 @@ function processFile(file: File) {
   }
 
   const id = requestId;
-  if (externalOptOutNote) externalOptOutNote.hidden = true;
+  externalOptOutStatus.hide();
   upload.setStatus('Checking your list…');
   void externalOptOuts.then((state) => {
     if (id !== requestId) return;

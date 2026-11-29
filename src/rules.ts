@@ -374,6 +374,54 @@ export function formatReviewReason(reason: string): string {
   return `${reason.charAt(0).toUpperCase()}${reason.slice(1).replace(/[.!?]+$/, '')}.`;
 }
 
+export interface OptOutSources {
+  actionNetwork: number;
+  file: number;
+  both: number;
+  sharedPhone: number;
+}
+
+// Where each opted-out person was blocked: Action Network, this file, both, or only
+// because they share a phone number with someone who opted out.
+export function countOptOutSources(optedOut: CheckedMember[]): OptOutSources {
+  const counts: OptOutSources = { actionNetwork: 0, file: 0, both: 0, sharedPhone: 0 };
+  for (const member of optedOut) {
+    const inActionNetwork = member.reasons.includes('opted out in Action Network');
+    const inFile = member.reasons.some((reason) => reason.startsWith('opted out: '));
+    if (inActionNetwork && inFile) counts.both += 1;
+    else if (inActionNetwork) counts.actionNetwork += 1;
+    else if (inFile) counts.file += 1;
+    else counts.sharedPhone += 1;
+  }
+  return counts;
+}
+
+// Plain-language line under the stat tiles. Empty when Action Network blocked no one,
+// so lists checked without the sync look exactly as before.
+export function describeOptOutSources(counts: OptOutSources): string {
+  if (counts.actionNetwork + counts.both === 0) return '';
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const parts = [`Action Network: ${people(counts.actionNetwork)}`, `This file: ${people(counts.file)}`];
+  if (counts.both > 0) parts.push(`Both: ${people(counts.both)}`);
+  if (counts.sharedPhone > 0) parts.push(`Shares a number with someone who opted out: ${people(counts.sharedPhone)}`);
+  return `Opted out by source. ${parts.join('. ')}.`;
+}
+
+// Column names Solidarity Tech's importer detects on its own, so staff don't map columns.
+export const SOLIDARITY_TECH_HEADERS = ['First Name', 'Last Name', 'Phone Number', 'Email'];
+
+// The ready list in Solidarity Tech's import format. No byte order mark: this file is for
+// an importer, not Excel, and a BOM can stick to the first header name.
+export function toSolidarityTechCsv(bucket: CheckedMember[]): string {
+  const data = bucket.map((member) => [
+    escapeSpreadsheetFormula(member.firstName),
+    escapeSpreadsheetFormula(member.lastName),
+    member.phone?.ok ? member.phone.phone : '',
+    escapeSpreadsheetFormula(member.email),
+  ]);
+  return Papa.unparse({ fields: SOLIDARITY_TECH_HEADERS, data }, { escapeFormulae: false });
+}
+
 // Add an apostrophe to spreadsheet formulas without changing clean phone numbers.
 function escapeSpreadsheetFormula(value: string): string {
   return /^[=+\-@]/.test(value) ? `'${value}` : value;

@@ -1,5 +1,5 @@
 // Build and save the selected CSV bucket without sending list data elsewhere.
-import { toCsv } from '../rules';
+import { toCsv, toSolidarityTechCsv } from '../rules';
 import type { MemberBuckets } from '../types';
 import { getRequiredElement } from './dom';
 
@@ -12,7 +12,23 @@ interface DownloadReport {
 const readyButton = getRequiredElement('download-ready', HTMLButtonElement);
 const reviewButton = getRequiredElement('download-review', HTMLButtonElement);
 const optedOutButton = getRequiredElement('download-opted-out', HTMLButtonElement);
+const solidarityButton = getRequiredElement('download-solidarity-tech', HTMLButtonElement);
+const gate = getRequiredElement('confirm-gate', HTMLDivElement);
+const gateInput = getRequiredElement('confirm-gate-input', HTMLInputElement);
 let currentReport: DownloadReport | null = null;
+let locked = false;
+
+// When Action Network opt-outs can't be trusted, the ready downloads wait for a typed CONTINUE.
+function applyLock() {
+  const unlocked = !locked || gateInput.value.trim().toUpperCase() === 'CONTINUE';
+  gate.hidden = !locked || readyButton.hidden;
+  for (const button of [readyButton, solidarityButton]) {
+    button.disabled = !unlocked;
+    if (unlocked) button.removeAttribute('aria-describedby');
+    else button.setAttribute('aria-describedby', 'confirm-gate-hint');
+  }
+}
+gateInput.addEventListener('input', applyLock);
 
 function setButton(button: HTMLButtonElement, label: string, count: number, primary: boolean) {
   button.hidden = count === 0;
@@ -36,13 +52,16 @@ function setButton(button: HTMLButtonElement, label: string, count: number, prim
   button.replaceChildren(icon, text);
 }
 
-function download(bucket: keyof MemberBuckets) {
+function download(bucket: keyof MemberBuckets | 'solidarityTech') {
   if (!currentReport) return;
-  const rows = currentReport.buckets[bucket];
+  const rows = currentReport.buckets[bucket === 'solidarityTech' ? 'ready' : bucket];
   if (rows.length === 0) return;
   const baseName = currentReport.fileName.replace(/\.csv$/i, '');
-  const suffix = bucket === 'ready' ? 'ready' : bucket === 'needsReview' ? 'needs-review' : 'opted-out';
-  const blob = new Blob([toCsv(rows, currentReport.headers)], { type: 'text/csv;charset=utf-8' });
+  const suffix = bucket === 'ready' ? 'ready'
+    : bucket === 'solidarityTech' ? 'ready-solidarity-tech'
+      : bucket === 'needsReview' ? 'needs-review' : 'opted-out';
+  const csv = bucket === 'solidarityTech' ? toSolidarityTechCsv(rows) : toCsv(rows, currentReport.headers);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -54,6 +73,7 @@ function download(bucket: keyof MemberBuckets) {
 readyButton.addEventListener('click', () => download('ready'));
 reviewButton.addEventListener('click', () => download('needsReview'));
 optedOutButton.addEventListener('click', () => download('optedOut'));
+solidarityButton.addEventListener('click', () => download('solidarityTech'));
 
 export const downloads = {
   setReport(report: DownloadReport) {
@@ -67,11 +87,21 @@ export const downloads = {
       optedOut.length,
       false,
     );
+    setButton(solidarityButton, 'For Solidarity Tech', ready.length, false);
+    applyLock();
+  },
+  setLocked(value: boolean) {
+    locked = value;
+    gateInput.value = '';
+    applyLock();
   },
   clear() {
     currentReport = null;
     readyButton.hidden = true;
     reviewButton.hidden = true;
     optedOutButton.hidden = true;
+    solidarityButton.hidden = true;
+    gate.hidden = true;
+    gateInput.value = '';
   },
 };
