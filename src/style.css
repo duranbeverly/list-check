@@ -234,6 +234,29 @@ h3 {
   margin-bottom: var(--space-3);
 }
 
+.test-lists p {
+  margin: 0 0 var(--space-1);
+  max-width: 65ch;
+}
+
+.test-lists-links {
+  margin: 0;
+  max-width: 65ch;
+  padding-left: var(--space-3);
+}
+
+.test-lists-links li + li {
+  margin-top: var(--space-1);
+}
+
+.test-lists-links a {
+  color: var(--color-brand);
+}
+
+.test-lists-links a:hover {
+  color: var(--color-brand-hover);
+}
+
 .example-before {
   background: var(--color-badge-background);
   border-radius: var(--radius-control);

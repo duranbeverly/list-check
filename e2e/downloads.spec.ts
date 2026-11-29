@@ -225,3 +225,20 @@ test('preserves colliding source columns and adds separate checked columns', asy
   expect(parsed.data[0].list_check_phone_clean).toBe('+15715550101');
   expect(parsed.data[0].list_check_why).toBe('');
 });
+
+test('offers the three test lists for download from Step 1', async ({ page }) => {
+  const links = page.locator('#test-lists a[download]');
+  await expect(links).toHaveCount(3);
+  for (const name of ['opt-outs-custom-column.csv', 'no-opt-out-column.csv', 'opt-outs-recognized.csv']) {
+    const link = page.locator(`#test-lists a[href="${name}"]`);
+    const download = page.waitForEvent('download');
+    await link.click();
+    expect((await download).suggestedFilename()).toBe(name);
+  }
+});
+
+test('the custom-column test list asks which column holds opt-outs', async ({ page }) => {
+  await page.locator('#file-input').setInputFiles('public/opt-outs-custom-column.csv');
+  await expect(page.locator('#opt-out-setup')).toBeVisible();
+  await expect(page.locator('#opt-out-question')).toHaveText('Which is true for this list?');
+});

@@ -1,0 +1,13 @@
+first_name,last_name,phone,email,sms_opt_out
+Ana,Reyes,(703) 555-0101,ana.reyes@example.org,No
+Sam,Ortiz,703.555.0144,sam.ortiz@example.org,
+Lee,Chen,5715550188,lee.chen@example.org,Yes
+Maria,Lopez,571-555-0120,maria.lopez@example.org,STOP
+Derek,Miles,571-555-0133,derek.miles@example.org,unsubscribed
+Kevin,Brooks,703-555-01,kevin.brooks@example.org,No
+Linda,Park,,linda.park@example.org,No
+Omar,Hassan,+1 571 555 0177,omar.hassan@example.org,opted out
+Grace,Kim,571-555-0190,grace.kim@example.org,TRUE
+Jose,Peña,703-555-0162,jose.pena@example.org,false
+Tasha,Green,703-555-0175,tasha.green@example.org,maybe
+Ben,Wu,571-555-0120,ben.wu@example.org,N
