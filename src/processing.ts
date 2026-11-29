@@ -1,34 +1,54 @@
 // Manage the processing Worker and its delayed progress/cancel affordance.
-import type { OptOutResolution, WorkerRequest, WorkerResponse } from './workerProtocol';
+import type {
+  OptOutResolution,
+  WorkerProgress,
+  WorkerRequest,
+  WorkerResultResponse,
+  WorkerResponse,
+} from './workerProtocol';
 
 export interface ProcessingCallbacks {
-  progress: (id: number) => void;
-  response: (response: WorkerResponse) => void;
+  progress: (id: number, progress: Pick<WorkerProgress, 'people' | 'percent'>) => void;
+  response: (response: WorkerResultResponse) => void;
   error: (id: number, message: string) => void;
 }
 
 export function connectProcessing(callbacks: ProcessingCallbacks) {
   let worker: Worker | null = null;
   let progressTimer = 0;
+  let latestProgress = { people: 0, percent: 0 };
+  let progressVisible = false;
 
   function stop() {
     window.clearTimeout(progressTimer);
     progressTimer = 0;
+    progressVisible = false;
     worker?.terminate();
     worker = null;
   }
 
   function startProgress(id: number) {
     window.clearTimeout(progressTimer);
-    progressTimer = window.setTimeout(() => callbacks.progress(id), 1000);
+    latestProgress = { people: 0, percent: 0 };
+    progressVisible = false;
+    progressTimer = window.setTimeout(() => {
+      progressVisible = true;
+      callbacks.progress(id, latestProgress);
+    }, 1000);
   }
 
   function createWorker(id: number): Worker {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       if (event.data.id !== id) return;
+      if (event.data.type === 'progress') {
+        latestProgress = { people: event.data.people, percent: event.data.percent };
+        if (progressVisible) callbacks.progress(id, latestProgress);
+        return;
+      }
       window.clearTimeout(progressTimer);
       progressTimer = 0;
+      progressVisible = false;
       callbacks.response(event.data);
     };
     worker.onerror = () => callbacks.error(id, 'Could not check this file. Try a smaller CSV.');
@@ -47,6 +67,9 @@ export function connectProcessing(callbacks: ProcessingCallbacks) {
       if (!worker) return;
       startProgress(id);
       worker.postMessage({ id, type: 'resolve-opt-out', resolution } satisfies WorkerRequest);
+    },
+    previewOptOutColumn(id: number, column: string) {
+      worker?.postMessage({ id, type: 'preview-opt-out-column', column } satisfies WorkerRequest);
     },
     stop,
     isActive() {

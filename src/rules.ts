@@ -53,19 +53,27 @@ export function cleanPhone(value: string, country: CountryCode = 'US'): PhoneRes
 }
 
 // Never infer consent from an unfamiliar opt-out value.
-export function isOptOut(value: string, mode: OptOutMode = 'flag'): OptOutDecision {
+export function isOptOut(
+  value: string,
+  mode: OptOutMode = 'flag',
+  explicitOptOutValues: readonly string[] | null = null,
+): OptOutDecision {
   const trimmedValue = value.trim();
-  const normalizedValue = trimmedValue
+  const normalize = (candidate: string) => candidate
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
+  const normalizedValue = normalize(trimmedValue);
 
   if (mode === null) {
     return { needsReview: true, why: 'Opt-out column not confirmed.' };
   }
   if (mode === 'none') {
     return false;
+  }
+  if (explicitOptOutValues?.some((selected) => normalize(selected) === normalizedValue)) {
+    return true;
   }
 
   if (mode === 'status') {
@@ -112,6 +120,7 @@ export function toMembers(
       email: readValue(columns.email),
       optOut: readValue(columns.optOut),
       optOutMode: columns.optOutMode,
+      optOutValues: columns.optOutValues,
       phoneValue,
       phone: columns.phone ? cleanPhone(phoneValue) : null,
       hasExtraValues: rowsWithExtraValues.has(index),
@@ -238,7 +247,7 @@ export function checkList(members: Member[], duplicateGroups: DuplicateGroup[]):
   const optedOutRowsByPhone = new Map<string, number[]>();
 
   for (const member of members) {
-    const decision = isOptOut(member.optOut, member.optOutMode);
+    const decision = isOptOut(member.optOut, member.optOutMode, member.optOutValues);
     optOutByRow.set(member.row, decision);
 
     if (member.phone?.ok && decision === true) {

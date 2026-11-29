@@ -38,13 +38,17 @@ test('downloads five ready members with why as the last column', async ({ page }
   expect(parsed.data.every(({ phone_clean }) => phone_clean.startsWith('+'))).toBe(true);
 });
 
-test('downloads review reasons exactly as shown in the table', async ({ page }) => {
+test('groups review findings while keeping individual reasons in the download', async ({ page }) => {
   await page.getByRole('button', { name: 'No file handy? Try a sample list' }).click();
-  const reason = await page.locator(
-    '#review-table-body tr:first-child td[data-label="What to check"]',
-  ).textContent();
+  const duplicateFinding = page.locator('#review-table-body tr').filter({ hasText: '2, 9' });
+  await expect(duplicateFinding.locator('[data-label="What we found"]')).toContainText(
+    'appears on multiple rows.',
+  );
+  await expect(duplicateFinding.locator('[data-label="What to do"]')).toHaveText(
+    'Check whether this is a shared address or a duplicate person.',
+  );
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download to review (8)' }).click();
+  await page.getByRole('button', { name: 'To review (8)' }).click();
   const download = await downloadPromise;
   const path = await download.path();
 
@@ -56,13 +60,13 @@ test('downloads review reasons exactly as shown in the table', async ({ page }) 
   const parsed = Papa.parse<Record<string, string>>(csv, { header: true });
   expect(parsed.data).toHaveLength(8);
   expect(parsed.meta.fields?.at(-1)).toBe('why');
-  expect(parsed.data[0].why).toBe(reason);
+  expect(parsed.data.some(({ why }) => why === 'Same email as row 9. Keep one.')).toBe(true);
 });
 
 test('downloads opt-outs with the expected contents', async ({ page }) => {
   await page.getByRole('button', { name: 'No file handy? Try a sample list' }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download opt-outs (3)' }).click();
+  await page.getByRole('button', { name: 'Opted out (3)' }).click();
   const download = await downloadPromise;
   const path = await download.path();
 
@@ -150,7 +154,7 @@ test('preserves accented names and the UTF-8 BOM through download and re-upload'
     buffer: downloadedFile,
   });
   await expect(page.locator('#ready-count')).toHaveText('1');
-  await expect(page.locator('#checked-file-name')).toHaveText(download.suggestedFilename());
+  await expect(page.locator('#checked-file-name')).toContainText(download.suggestedFilename());
 });
 
 test('renders names as text and escapes spreadsheet formulas in downloaded cells', async ({ page }) => {

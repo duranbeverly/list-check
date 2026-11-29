@@ -28,7 +28,7 @@ test('checks 10,000 rows quickly and keeps the review table bounded', async ({
   expect(Date.now() - startedAt).toBeLessThan(3_000);
   await expect(page.locator('#review-table-body tr')).toHaveCount(11);
   await expect(page.locator('#review-table-body tr').last()).toHaveText(
-    'and 9990 more in the download.',
+    'And 9990 more findings in the download.',
   );
 
   await page.locator('#wordmark').click();
@@ -57,9 +57,14 @@ test('keeps the page responsive and cancels a 300,000-row check', async ({
   await page.clock.runFor(1000);
   await expect(page.getByRole('button', { name: 'Cancel check' })).toBeVisible();
   await expect(page.locator('#hero-title')).toBeVisible();
-  await expect(page.locator('#file-status')).toHaveText('Still checking your list…');
+  await expect(page.locator('#checking-progress-title')).toHaveText(
+    /^Checking (?:your list|\d[\d,]* people)…$/,
+  );
+  await expect(page.locator('#checking-progress-bar')).toHaveAttribute('role', 'progressbar');
+  await expect(page.locator('#checking-progress-percent')).toHaveText(/\d+%/);
+  await expect(page.locator('#privacy-note')).toBeHidden();
   await page.getByRole('button', { name: 'Cancel check' }).click();
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'Check canceled. Choose a file to try again.',
   );
   await expect(page.locator('#results-card')).toBeHidden();
@@ -97,7 +102,7 @@ test('rejects a list over the 500,000-row limit', async ({ page, browserName }) 
     mimeType: 'text/csv',
     buffer: Buffer.from(`first_name,email,opt_out\n${rows.join('\n')}`),
   });
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This file has more than 500,000 rows. Split it in two and try again.',
     { timeout: 20_000 },
   );
@@ -121,7 +126,7 @@ test('keeps the newer report when a sample request finishes late', async ({ page
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('button', { name: 'No file handy? Try a sample list' }).click();
   await sampleRequested;
-  await expect(page.locator('#file-status')).toHaveText('Loading the sample list…');
+  await expect(page.locator('#file-status-text')).toHaveText('Loading the sample list…');
   await expect(page.locator('#loading-spinner')).toBeVisible();
   expect(
     await page.locator('#loading-spinner').evaluate((spinner) => getComputedStyle(spinner).animationName),
@@ -142,5 +147,5 @@ test('keeps the newer report when a sample request finishes late', async ({ page
   await expect(page.locator('#summary')).toHaveText(
     '1 ready, 0 to review, 0 opted out.',
   );
-  await expect(page.locator('#checked-file-name')).toHaveText('newer.csv');
+  await expect(page.locator('#checked-file-name')).toContainText('newer.csv');
 });

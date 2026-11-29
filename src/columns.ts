@@ -93,6 +93,7 @@ export function guessColumns(headers: string[]): ColumnMapping {
     email: findHeader(headers, HEADER_ALIASES.email),
     optOut,
     optOutMode: optOut ? inferOptOutMode(optOut) : null,
+    optOutValues: null,
     optOutConfidence: optOutFlag || optOutStatus
       ? 'high'
       : suggestedOptOut

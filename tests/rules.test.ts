@@ -252,6 +252,11 @@ describe('isOptOut', () => {
     expect(isOptOut('unknown', 'status')).toMatchObject({ needsReview: true });
   });
 
+  it('uses explicitly selected values for unfamiliar opt-out labels', () => {
+    expect(isOptOut('STOP texts', 'flag', ['STOP texts'])).toBe(true);
+    expect(isOptOut('opt-out', 'flag', ['Opt Out'])).toBe(true);
+  });
+
   it('does not treat an unconfirmed opt-out column as permission', () => {
     expect(isOptOut('', null)).toMatchObject({ needsReview: true });
   });

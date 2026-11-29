@@ -5,6 +5,73 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./');
 });
 
+test('tracks progress from list choice through opt-out confirmation and results', async ({ page }) => {
+  const chooseStep = page.locator('#progress-step-choose');
+  const optOutStep = page.locator('#progress-step-opt-out');
+  const resultsStep = page.locator('#progress-step-results');
+
+  await expect(page.getByRole('navigation', { name: 'Progress' })).toBeVisible();
+  await expect(chooseStep).toHaveAttribute('aria-current', 'step');
+  await expect(optOutStep).not.toHaveAttribute('aria-current');
+  await expect(resultsStep).not.toHaveAttribute('aria-current');
+
+  await page.locator('#file-input').setInputFiles({
+    name: 'missing-opt-outs.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('email\nana@example.com'),
+  });
+  await expect(page.locator('#opt-out-setup')).toBeVisible();
+  await expect(chooseStep).toHaveClass(/is-complete/);
+  await expect(optOutStep).toHaveAttribute('aria-current', 'step');
+  await expect(resultsStep).not.toHaveAttribute('aria-current');
+
+  await page.getByRole('radio', { name: /It has no opt-out information/ }).check();
+  await page.getByRole('checkbox', {
+    name: 'I checked the list. It has no opt-out information.',
+  }).check();
+  await page.locator('#opt-out-continue').click();
+  await expect(page.locator('#results-card')).toBeVisible();
+  await expect(chooseStep).toHaveClass(/is-complete/);
+  await expect(optOutStep).toHaveClass(/is-complete/);
+  await expect(resultsStep).toHaveAttribute('aria-current', 'step');
+
+  await page.getByRole('link', { name: 'Check another file' }).click();
+  await expect(chooseStep).toHaveAttribute('aria-current', 'step');
+  await expect(chooseStep).not.toHaveClass(/is-complete/);
+  await expect(optOutStep).not.toHaveClass(/is-complete/);
+  await expect(resultsStep).not.toHaveClass(/is-complete/);
+});
+
+test('marks recognized opt-out handling complete when results show directly', async ({ page }) => {
+  await page.getByRole('button', { name: 'No file handy? Try a sample list' }).click();
+  await expect(page.locator('#results-card')).toBeVisible();
+  await expect(page.locator('#progress-step-choose')).toHaveClass(/is-complete/);
+  await expect(page.locator('#progress-step-opt-out')).toHaveClass(/is-complete/);
+  await expect(page.locator('#progress-step-results')).toHaveAttribute('aria-current', 'step');
+});
+
+test('returns progress to list choice when a file fails after opt-out confirmation', async ({ page }) => {
+  const input = page.locator('#file-input');
+  await input.setInputFiles({
+    name: 'missing-opt-outs.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('email\nana@example.com'),
+  });
+  await expect(page.locator('#progress-step-opt-out')).toHaveAttribute('aria-current', 'step');
+
+  await input.setInputFiles({
+    name: 'missing-contact.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('first_name,last_name\nAna,Reyes'),
+  });
+  await expect(page.locator('#file-status-title')).toHaveText(
+    'This file has no phone or email column',
+  );
+  await expect(page.locator('#progress-step-choose')).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('#progress-step-opt-out')).not.toHaveClass(/is-complete/);
+  await expect(page.locator('#progress-step-results')).not.toHaveClass(/is-complete/);
+});
+
 test('lets the browser Back button return from results to Step 1', async ({ page }) => {
   await page.getByRole('button', { name: 'No file handy? Try a sample list' }).click();
   await expect(page.locator('#results-card')).toBeVisible();

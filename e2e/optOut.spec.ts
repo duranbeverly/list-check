@@ -14,62 +14,81 @@ test('blocks a ready list until the organizer confirms opt-out handling', async 
 
   await expect(page.locator('#opt-out-setup')).toBeVisible();
   await expect(page.locator('#opt-out-warning')).toHaveText(
-    "We couldn't find an opt-out column. Which is true?",
+    "We couldn't tell which column records opt-outs. People who said stop must never get a text, so please choose.",
   );
+  await expect(page.locator('#opt-out-warning')).toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  await expect(page.locator('#opt-out-warning')).toHaveCSS('border-left-style', 'none');
   await expect(page.locator('#example-preview')).toBeHidden();
-  await expect(page.locator('#has-opt-out-column')).toBeFocused();
+  await expect(page.locator('#opt-out-question')).toBeFocused();
   await expect(page.locator('#opt-out-column-controls')).toBeHidden();
   await expect(page.locator('#confirm-no-opt-outs-controls')).toBeHidden();
+  await expect(page.locator('#opt-out-column-card')).toBeVisible();
+  await expect(page.locator('#opt-out-none-card')).toBeVisible();
   await expect(page.locator('#results-card')).toBeHidden();
   await expect(page.locator('#download-ready')).toBeHidden();
-  await expect(page.locator('#confirm-no-opt-outs')).toBeDisabled();
+  await expect(page.locator('#opt-out-continue')).toBeDisabled();
+  await expect(page.locator('#opt-out-continue-reason')).toHaveText('Choose one option to continue.');
 
-  await page.getByRole('radio', { name: 'My list has no opt-out information' }).check();
+  await page.getByRole('radio', { name: /It has no opt-out information/ }).check();
   await expect(page.locator('#confirm-no-opt-outs-controls')).toBeVisible();
   await expect(page.locator('#opt-out-column-controls')).toBeHidden();
-  const confirmButton = page.getByRole('button', { name: 'This list has no opt-outs' });
-  await expect(confirmButton).toHaveCSS('cursor', 'not-allowed');
+  await expect(page.locator('#opt-out-none-card')).toHaveClass(/is-selected/);
+  const continueButton = page.locator('#opt-out-continue');
+  await expect(continueButton).toHaveCSS('cursor', 'not-allowed');
+  await expect(page.locator('#opt-out-continue-reason')).toHaveText('Tick the box to continue.');
   await page.getByRole('checkbox', {
-    name: 'I checked: this list has no opt-out information.',
+    name: 'I checked the list. It has no opt-out information.',
   }).check();
-  await expect(confirmButton).toBeEnabled();
-  await confirmButton.click();
+  await expect(continueButton).toBeEnabled();
+  await continueButton.click();
   await expect(page.locator('#opt-out-setup')).toBeHidden();
-  await expect(page.locator('#opt-out-note-text')).toHaveText(
-    'You confirmed this list has no opt-out column.',
-  );
+  await expect(page.locator('#opt-out-note-text')).toHaveText('No opt-out column');
   await expect(page.locator('#ready-count')).toHaveText('1');
   await expect(page.getByRole('button', { name: 'Download ready list (1)' })).toBeVisible();
 });
 
-test('requires a deliberate column choice for a low-confidence opt-out guess', async ({ page }) => {
+test('lets organizers choose which custom-column values mean opted out', async ({ page }) => {
   await page.locator('#file-input').setInputFiles({
     name: 'custom-opt-outs.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from(
-      'first_name,email,phone,custom_opt_out_flag\nAna,ana@example.com,571-555-0101,No',
+      'first_name,email,phone,custom_opt_out_flag\nAna,ana@example.com,571-555-0101,STOP texts\nBea,bea@example.com,571-555-0102,No',
     ),
   });
 
   await expect(page.locator('#opt-out-warning')).toContainText(
-    'Possible opt-out column: custom_opt_out_flag',
+    'We found a possible opt-out column: custom_opt_out_flag.',
   );
-  await page.getByRole('radio', { name: 'My list has an opt-out column' }).check();
+  await page.getByRole('radio', { name: /It has an opt-out column/ }).check();
   await expect(page.locator('#opt-out-column-controls')).toBeVisible();
   await expect(page.locator('#opt-out-column')).toHaveValue('');
-  await expect(page.locator('#opt-out-mode-controls')).toBeHidden();
-  await expect(page.locator('#use-opt-out-column')).toBeDisabled();
+  await expect(page.locator('#opt-out-continue')).toBeDisabled();
+  await expect(page.locator('#opt-out-continue-reason')).toHaveText('Select a column to continue.');
 
   await page.locator('#opt-out-column').selectOption('custom_opt_out_flag');
-  await expect(page.locator('#opt-out-mode-controls')).toBeVisible();
-  await expect(page.locator('#use-opt-out-column')).toBeEnabled();
+  await expect(page.locator('#opt-out-value-selection')).toBeVisible();
+  await expect(page.locator('#opt-out-value-selection legend')).toHaveText(
+    'Which values mean opted out?',
+  );
+  await expect(page.getByRole('checkbox', { name: 'STOP texts (1)' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'No (1)' })).toBeVisible();
+  await expect(page.locator('#opt-out-continue')).toBeDisabled();
+  await expect(page.locator('#opt-out-continue-reason')).toHaveText(
+    'Choose at least one value that means opted out.',
+  );
+  await page.getByRole('checkbox', { name: 'STOP texts (1)' }).check();
+  await expect(page.locator('#opt-out-column-card')).toHaveClass(/is-selected/);
+  await expect(page.locator('#opt-out-continue')).toBeEnabled();
   await expect(page.locator('#results-card')).toBeHidden();
 
-  await page.getByRole('button', { name: 'Use this column' }).click();
+  await page.locator('#opt-out-continue').click();
   await expect(page.locator('#ready-count')).toHaveText('1');
-  await expect(page.locator('#opt-out-note-text')).toHaveText(
-    'Using the custom_opt_out_flag column for opt-outs.',
-  );
+  await expect(page.locator('#review-count')).toHaveText('None');
+  await expect(page.locator('#opted-out-count')).toHaveText('1');
+  await expect(page.locator('#opt-out-note-text')).toHaveText('opt-outs from custom_opt_out_flag');
 });
 
 test('interprets Action Network subscription statuses safely', async ({ page }) => {
@@ -84,8 +103,11 @@ test('interprets Action Network subscription statuses safely', async ({ page }) 
   await expect(page.locator('#ready-count')).toHaveText('1');
   await expect(page.locator('#review-count')).toHaveText('1');
   await expect(page.locator('#opted-out-count')).toHaveText('1');
-  await expect(page.locator('#review-table-body')).toContainText(
-    'Subscription status "pending" is unclear. Confirm permission before texting.',
+  await expect(page.locator('#review-table-body [data-label="What we found"]')).toHaveText(
+    'pending has an unclear subscription status.',
+  );
+  await expect(page.locator('#review-table-body [data-label="What to do"]')).toHaveText(
+    'Confirm permission before texting.',
   );
 });
 
@@ -130,10 +152,62 @@ test('allows changing the opt-out column from the results', async ({ page }) => 
       'first_name,email,phone,opt_out\nAna,ana@example.com,571-555-0101,No',
     ),
   });
+
   await page.getByRole('button', { name: 'Change' }).click();
+  await expect(page.locator('#progress-step-opt-out')).toHaveAttribute('aria-current', 'step');
   await expect(page.locator('#results-card')).toBeHidden();
   await expect(page.locator('#opt-out-setup')).toBeVisible();
   await expect(page.locator('#opt-out-column')).toHaveValue('');
+});
+
+test('sizes the opt-out question for desktop and phones', async ({ page }) => {
+  const upload = page.locator('#file-input');
+  await upload.setInputFiles({
+    name: 'missing-opt-outs.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('email,phone\nana@example.com,571-555-0101'),
+  });
+  await expect(page.locator('#opt-out-question')).toHaveCSS('font-size', '31px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#opt-out-question')).toHaveCSS('font-size', '25px');
+  await expect(page.locator('#opt-out-value-selection legend')).toHaveCSS('font-size', '18px');
+});
+
+test('keeps blank cells out of the opt-out value choices', async ({ page }) => {
+  await page.locator('#file-input').setInputFiles({
+    name: 'custom-column.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'first_name,phone,notes_2024\nAna,7035550101,\nSam,7035550144,\nLee,5715550188,STOP texts\nMaria,5715550120,moved',
+    ),
+  });
+  await page.getByRole('radio', { name: /It has an opt-out column/ }).check();
+  await page.locator('#opt-out-column').selectOption('notes_2024');
+
+  const choices = page.locator('#opt-out-value-options input[type="checkbox"]');
+  await expect(choices).toHaveCount(2);
+  await expect(page.locator('#opt-out-value-options')).not.toContainText('Blank');
+  await expect(page.locator('#opt-out-value-counts')).toContainText('Blank cells (2) count as not opted out.');
+
+  await page.getByRole('checkbox', { name: 'STOP texts (1)' }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('#ready-count')).toHaveText('2');
+  await expect(page.locator('#review-count')).toHaveText('1');
+  await expect(page.locator('#opted-out-count')).toHaveText('1');
+});
+
+test('explains an empty opt-out column instead of offering no choices', async ({ page }) => {
+  await page.locator('#file-input').setInputFiles({
+    name: 'empty-column.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('first_name,phone,notes\nAna,7035550101,\nSam,7035550144,'),
+  });
+  await page.getByRole('radio', { name: /It has an opt-out column/ }).check();
+  await page.locator('#opt-out-column').selectOption('notes');
+
+  await expect(page.locator('#opt-out-value-selection')).toBeHidden();
+  await expect(page.locator('#opt-out-value-counts')).toContainText('This column is empty.');
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
 });
 
 test('collapses the upload area to the selected file and replacement action', async ({ page }) => {
@@ -158,8 +232,8 @@ test('opts out everyone who shares a phone with someone who says STOP', async ({
     ),
   });
 
-  await expect(page.locator('#ready-count')).toHaveText('0');
-  await expect(page.locator('#review-count')).toHaveText('0');
+  await expect(page.locator('#ready-count')).toHaveText('None');
+  await expect(page.locator('#review-count')).toHaveText('None');
   await expect(page.locator('#opted-out-count')).toHaveText('2');
-  await expect(page.getByRole('button', { name: 'Download opt-outs (2)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Opted out (2)' })).toBeVisible();
 });

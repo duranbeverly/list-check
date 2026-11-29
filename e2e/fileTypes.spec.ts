@@ -18,11 +18,15 @@ test('keeps an extra-value row in review and processes the other rows', async ({
 
   await expect(page.locator('#ready-count')).toHaveText('1');
   await expect(page.locator('#review-count')).toHaveText('1');
-  await expect(page.locator('#review-table-body')).toContainText(
-    'This row has extra values. Check the columns.',
+  const extraValuesFinding = page.locator('#review-table-body tr').first();
+  await expect(extraValuesFinding.locator('[data-label="What we found"]')).toHaveText(
+    'This row has extra values.',
+  );
+  await expect(extraValuesFinding.locator('[data-label="What to do"]')).toHaveText(
+    'Check the columns.',
   );
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download to review (1)' }).click();
+  await page.getByRole('button', { name: 'To review (1)' }).click();
   const download = await downloadPromise;
   const path = await download.path();
   if (!path) throw new Error('The review download did not produce a file');
@@ -46,7 +50,7 @@ test('accepts extensionless text/csv and rejects Excel files', async ({ page }) 
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from('not a csv'),
   });
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This looks like an Excel file. Save it as CSV and try again.',
   );
 });
@@ -56,7 +60,7 @@ test('rejects a CSV larger than the browser file-size limit', async ({ page, bro
   const bigPath = test.info().outputPath('over-limit.csv');
   await writeFile(bigPath, Buffer.alloc(50 * 1024 * 1024 + 1));
   await page.locator('#file-input').setInputFiles(bigPath);
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This file is too big for your browser. Split it in two and try again.',
   );
 });
@@ -70,11 +74,11 @@ test('explains multiple phone numbers in one cell', async ({ page }) => {
     ),
   });
 
-  await expect(page.locator('#review-table-body')).toContainText(
-    'Two numbers in one cell. Keep one.',
+  await expect(page.locator('#review-table-body [data-label="What we found"]')).toHaveText(
+    '703-200-0027 / 703-200-0028 has two numbers in one cell.',
   );
-  await expect(page.locator('#review-table-body td[data-label="Value"]')).toHaveText(
-    '703-200-0027 / 703-200-0028',
+  await expect(page.locator('#review-table-body [data-label="What to do"]')).toHaveText(
+    'Keep one.',
   );
 });
 
@@ -90,7 +94,7 @@ test('normalizes mixed line endings before checking a list', async ({ page }) =>
   });
 
   await expect(page.locator('#summary')).toHaveText('2 ready, 0 to review, 0 opted out.');
-  await expect(page.locator('#opt-out-note')).toContainText(
+  await expect(page.locator('#report-notes')).toContainText(
     'No phone column, so we checked emails only.',
   );
 });
@@ -107,7 +111,7 @@ test('reads Windows-1252 names in the browser and in the download', async ({ pag
   });
 
   await expect(page.locator('#ready-count')).toHaveText('1');
-  await expect(page.locator('#opt-out-note')).toContainText(
+  await expect(page.locator('#report-notes')).toContainText(
     'This file was read as Windows-1252 to preserve names.',
   );
   const downloadPromise = page.waitForEvent('download');
@@ -134,8 +138,8 @@ test('does not mark email-only people as missing a phone number', async ({ page 
   });
 
   await expect(page.locator('#ready-count')).toHaveText('1');
-  await expect(page.locator('#review-count')).toHaveText('0');
-  await expect(page.locator('#opt-out-note')).toContainText(
+  await expect(page.locator('#review-count')).toHaveText('None');
+  await expect(page.locator('#report-notes')).toContainText(
     'No phone column, so we checked emails only.',
   );
   await expect(page.locator('#review-table-body tr')).toHaveCount(0);
@@ -145,6 +149,7 @@ test('highlights a drag and processes a dropped CSV through the file handler', a
   const uploadZone = page.locator('#upload-zone');
   await uploadZone.dispatchEvent('dragenter');
   await expect(page.locator('#drop-instruction')).toBeVisible();
+  await expect(page.locator('#privacy-note')).toBeHidden();
   await expect(uploadZone).toHaveClass(/is-drag-over/);
 
   await uploadZone.evaluate((zone) => {
@@ -194,16 +199,20 @@ test('rechecks the same file name and updates the report', async ({ page }) => {
   await expect(page.locator('#review-table')).toBeHidden();
 });
 
-test('shows a friendly message when phone and email columns are missing', async ({ page }) => {
+test('shows a recoverable error when phone and email columns are missing', async ({ page }) => {
   await page.locator('#file-input').setInputFiles({
     name: 'missing-contact.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('first_name,last_name\nAlex,Member'),
   });
 
-  await expect(page.locator('#file-status')).toHaveText(
-    'No phone or email column found. Columns in this file: first_name, last_name.',
+  await expect(page.locator('#file-status-title')).toHaveText(
+    'This file has no phone or email column',
   );
+  await expect(page.locator('#file-status-text')).toHaveText(
+    'Add a column with phone numbers or emails, save as CSV, then choose the file again.',
+  );
+  await expect(page.locator('#file-status-columns li')).toHaveText(['first_name', 'last_name']);
   await expect(page.locator('#file-status')).toBeFocused();
   await expect(page.locator('#file-status-icon')).toBeVisible();
   await expect(page.locator('#selected-file')).toHaveText(
@@ -220,7 +229,7 @@ test('explains semicolon- and tab-delimited files', async ({ page }) => {
     mimeType: 'text/csv',
     buffer: Buffer.from('name;phone\nAna;571-555-0101'),
   });
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This file uses semicolons. Save it as comma-separated CSV and try again.',
   );
 
@@ -229,7 +238,7 @@ test('explains semicolon- and tab-delimited files', async ({ page }) => {
     mimeType: 'text/csv',
     buffer: Buffer.from('name\tphone\nAna\t571-555-0101'),
   });
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This file uses tabs. Save it as comma-separated CSV and try again.',
   );
 });
@@ -243,11 +252,11 @@ test('accepts a two-column CSV ending in a newline and confirms opt-out handling
 
   await expect(page.locator('#file-status')).toBeHidden();
   await expect(page.locator('#opt-out-setup')).toBeVisible();
-  await page.getByRole('radio', { name: 'My list has no opt-out information' }).check();
+  await page.getByRole('radio', { name: /It has no opt-out information/ }).check();
   await page.getByRole('checkbox', {
-    name: 'I checked: this list has no opt-out information.',
+    name: 'I checked the list. It has no opt-out information.',
   }).check();
-  await page.getByRole('button', { name: 'This list has no opt-outs' }).click();
+  await page.locator('#opt-out-continue').click();
   await expect(page.locator('#ready-count')).toHaveText('1');
   await expect(page.locator('#summary')).toHaveText(
     '1 ready, 0 to review, 0 opted out.',
@@ -261,28 +270,45 @@ test('explains an empty file with a helpful next step', async ({ page }) => {
     buffer: Buffer.from(''),
   });
 
-  await expect(page.locator('#file-status')).toHaveText(
+  await expect(page.locator('#file-status-text')).toHaveText(
     'This file is empty. Choose a file with a header row and people.',
   );
   await expect(page.locator('#file-status')).toBeFocused();
 });
 
-test('explains a header-only list and the next step', async ({ page }) => {
-  await page.locator('#file-input').setInputFiles({
+test('explains a header-only list and offers recovery actions', async ({ page, browserName }) => {
+  // A real mouse click, as people do: setInputFiles would make the browser show the
+  // keyboard focus ring on the message, which mouse users never see.
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByText('Choose a file', { exact: true }).click(),
+  ]);
+  await chooser.setFiles({
     name: 'no-people.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('email,phone,opt_out\n'),
   });
 
-  await expect(page.locator('#summary')).toHaveText(
-    '0 ready, 0 to review, 0 opted out.',
+  await expect(page.locator('#file-status')).toHaveClass(/file-status--empty/);
+  // Safari shows the focus ring here even after a mouse click (see a11y.spec.ts).
+  if (browserName !== 'webkit') {
+    await expect(page.locator('#file-status')).toHaveCSS('outline-style', 'none');
+  }
+  await expect(page.locator('#file-status-title')).toHaveText(
+    'We found the column names but no people yet',
   );
-  await expect(page.locator('#review-empty')).toHaveText(
-    'We found the column names but no people yet.',
+  await expect(page.locator('#file-status-columns li')).toHaveText([
+    'email',
+    'phone',
+    'opt_out',
+  ]);
+  await expect(page.locator('#file-status-text')).toHaveText(
+    'Add people beneath the column names, or choose another file.',
   );
-  await expect(page.locator('#next-step')).toHaveText(
-    'Add people below the column names, then check the file again.',
-  );
+  await expect(page.locator('#file-status-next-step')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Choose the file again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try a sample list instead' })).toBeVisible();
+  await expect(page.locator('#results-card')).toBeHidden();
 });
 
 test('clears stale results on errors and replaces errors after a valid check', async ({ page }) => {
@@ -303,8 +329,8 @@ test('clears stale results on errors and replaces errors after a valid check', a
   await expect(page.locator('#download-ready')).toBeHidden();
   await expect(page.locator('#download-review')).toBeHidden();
   await expect(page.locator('#download-opted-out')).toBeHidden();
-  await expect(page.locator('#file-status')).toHaveText(
-    'No phone or email column found. Columns in this file: first_name, last_name.',
+  await expect(page.locator('#file-status-title')).toHaveText(
+    'This file has no phone or email column',
   );
 
   await input.setInputFiles({

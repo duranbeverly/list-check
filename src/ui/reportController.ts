@@ -6,7 +6,7 @@ import type { connectNavigation } from './navigation';
 import type { connectUpload } from './upload';
 import type { WorkerMetadata, WorkerResponse } from '../workerProtocol';
 
-type ReportResponse = Exclude<WorkerResponse, { type: 'error' }>;
+type ReportResponse = Extract<WorkerResponse, { type: 'opt-out-needed' | 'result' }>;
 
 export function connectReportController({
   upload,
@@ -29,8 +29,9 @@ export function connectReportController({
     handleResponse(response: ReportResponse) {
       currentMetadata = response.metadata;
       if (response.type === 'opt-out-needed') {
+        navigation.showOptOutPanel();
         upload.setStatus('');
-        optOutPanel.show(response.metadata.headers, response.metadata.columns);
+        optOutPanel.show(response.metadata);
         return;
       }
 
@@ -39,8 +40,9 @@ export function connectReportController({
       upload.setStatus('');
       resultsView.render({
         fileName: response.metadata.fileName,
+        rowCount: response.metadata.rowCount,
+        optOutColumn: response.metadata.columns.optOut,
         buckets: response.buckets,
-        mappingMessage: response.mappingMessage,
         phoneNote: response.metadata.columns.phone
           ? ''
           : 'No phone column, so we checked emails only.',
@@ -58,7 +60,7 @@ export function connectReportController({
       resultsView.clear();
       downloads.clear();
       navigation.showOptOutPanel();
-      optOutPanel.show(currentMetadata.headers, currentMetadata.columns);
+      optOutPanel.show(currentMetadata);
     },
   };
 }

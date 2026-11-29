@@ -1,6 +1,6 @@
 // Decode, parse, map, and classify CSVs away from the main browser thread.
 import Papa from 'papaparse';
-import { guessColumns } from './columns';
+import { guessColumns, inferOptOutMode } from './columns';
 import { decodeCsvBytes } from './csv';
 import { MAX_CSV_ROWS, MAX_FILE_BYTES } from './limits';
 import {
@@ -11,10 +11,13 @@ import {
 } from './rules';
 import type { ColumnMapping, RawRow } from './types';
 import type {
+  OptOutValueCount,
   ParsedList,
   WorkerRequest,
   WorkerResponse,
 } from './workerProtocol';
+
+const MAX_OPT_OUT_PREVIEW_VALUES = 12;
 
 interface ParsedCsvRow extends Record<string, string | string[] | undefined> {
   __parsed_extra?: string[];
@@ -50,6 +53,42 @@ function getUniqueExtraHeaders(headers: string[], count: number): string[] {
   }
 
   return extraHeaders;
+}
+
+function getOptOutValueCounts(rows: RawRow[], column: string) {
+  const candidates = new Map<string, number>();
+  let totalCount = 0;
+  for (const row of rows) {
+    if (Object.values(row).every((value) => (value ?? '').trim() === '')) continue;
+    totalCount += 1;
+    const value = (row[column] ?? '').trim();
+    const count = candidates.get(value);
+    if (count !== undefined) {
+      candidates.set(value, count + 1);
+    } else if (candidates.size < MAX_OPT_OUT_PREVIEW_VALUES) {
+      candidates.set(value, 1);
+    } else {
+      for (const [candidate, candidateCount] of candidates) {
+        if (candidateCount === 1) candidates.delete(candidate);
+        else candidates.set(candidate, candidateCount - 1);
+      }
+    }
+  }
+
+  const counts = new Map<string, number>();
+  for (const value of candidates.keys()) counts.set(value, 0);
+  for (const row of rows) {
+    if (Object.values(row).every((value) => (value ?? '').trim() === '')) continue;
+    const value = (row[column] ?? '').trim();
+    const count = counts.get(value);
+    if (count !== undefined) counts.set(value, count + 1);
+  }
+
+  const values: OptOutValueCount[] = [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((first, second) => second.count - first.count || first.value.localeCompare(second.value));
+  const shownCount = values.reduce((total, entry) => total + entry.count, 0);
+  return { values, otherCount: totalCount - shownCount };
 }
 
 function normalizeParsedRows(data: ParsedCsvRow[], headers: string[]) {
@@ -97,9 +136,9 @@ function hasExcelSignature(bytes: Uint8Array): boolean {
   return isZip || isOle;
 }
 
-function sendError(id: number, message: string) {
+function sendError(id: number, message: string, title?: string, columns?: string[]) {
   currentList = null;
-  respond({ id, type: 'error', message });
+  respond({ id, type: 'error', message, title, columns });
 }
 
 function createReport(columns: ColumnMapping, mappingMessage: string) {
@@ -114,6 +153,7 @@ function createReport(columns: ColumnMapping, mappingMessage: string) {
     type: 'result',
     metadata: {
       fileName: list.fileName,
+      rowCount: list.rows.length,
       headers: list.headers,
       columns,
       encodingNote: list.encodingNote,
@@ -137,18 +177,22 @@ function resolveOptOut(resolution: Extract<WorkerRequest, { type: 'resolve-opt-o
       ...guessColumns(list.headers),
       optOut: null,
       optOutMode: 'none',
+      optOutValues: null,
       optOutConfidence: 'confirmed',
     };
     mappingMessage = 'You confirmed this list has no opt-out column.';
   } else if (
     resolution.column !== null
     && list.headers.includes(resolution.column)
-    && (resolution.mode === 'flag' || resolution.mode === 'status')
+    && resolution.values.every((value) =>
+      list.rows.some((row) => (row[resolution.column] ?? '').trim() === value),
+    )
   ) {
     columns = {
       ...guessColumns(list.headers),
       optOut: resolution.column,
-      optOutMode: resolution.mode,
+      optOutMode: inferOptOutMode(resolution.column),
+      optOutValues: [...new Set(resolution.values)],
       optOutConfidence: 'confirmed',
     };
     mappingMessage = `Using the ${resolution.column} column for opt-outs.`;
@@ -158,6 +202,21 @@ function resolveOptOut(resolution: Extract<WorkerRequest, { type: 'resolve-opt-o
   }
 
   createReport(columns, mappingMessage);
+}
+
+function previewOptOutColumn(id: number, column: string) {
+  const list = currentList;
+  if (!list || !list.headers.includes(column)) {
+    sendError(id, 'Choose a valid opt-out column.');
+    return;
+  }
+
+  respond({
+    id,
+    type: 'opt-out-preview',
+    column,
+    ...getOptOutValueCounts(list.rows, column),
+  });
 }
 
 interface NormalizedCsv {
@@ -173,11 +232,12 @@ interface CsvRows {
   exceededLimit: boolean;
 }
 
-function parseCsvRows(text: string): CsvRows {
+function parseCsvRows(text: string, id: number): CsvRows {
   const data: ParsedCsvRow[] = [];
   let fields: string[] = [];
   const errors: CsvRows['errors'] = [];
   let exceededLimit = false;
+  let lastProgressPercent = -1;
 
   Papa.parse<ParsedCsvRow>(text, {
     header: true,
@@ -192,6 +252,13 @@ function parseCsvRows(text: string): CsvRows {
       }
       data.push(result.data);
       errors.push(...result.errors);
+      const percent = text.length === 0
+        ? 0
+        : Math.min(99, Math.floor(((result.meta.cursor ?? text.length) / text.length) * 100));
+      if (percent > lastProgressPercent) {
+        lastProgressPercent = percent;
+        respond({ id, type: 'progress', people: data.length, percent });
+      }
     },
     complete(result) {
       if (result.meta.fields) fields = result.meta.fields;
@@ -203,8 +270,8 @@ function parseCsvRows(text: string): CsvRows {
   return { data, fields, errors, exceededLimit };
 }
 
-function parseCsvText(text: string): NormalizedCsv | string {
-  const results = parseCsvRows(text);
+function parseCsvText(text: string, id: number): NormalizedCsv | string {
+  const results = parseCsvRows(text, id);
   if (results.exceededLimit) {
     return 'This file has more than 500,000 rows. Split it in two and try again.';
   }
@@ -226,10 +293,26 @@ function parseCsvText(text: string): NormalizedCsv | string {
 
 function createParsedList(file: File, encodingNote: string, parsed: NormalizedCsv, id: number) {
   const columns = guessColumns(parsed.headers);
+  if (parsed.rows.length === 0) {
+    respond({
+      id,
+      type: 'empty-list',
+      metadata: {
+        fileName: file.name,
+        rowCount: 0,
+        headers: parsed.headers,
+        columns,
+        encodingNote,
+      },
+    });
+    return;
+  }
   if (!columns.phone && !columns.email) {
     sendError(
       id,
-      `No phone or email column found. Columns in this file: ${parsed.headers.join(', ')}.`,
+      'Add a column with phone numbers or emails, save as CSV, then choose the file again.',
+      'This file has no phone or email column',
+      parsed.headers,
     );
     return;
   }
@@ -246,7 +329,13 @@ function createParsedList(file: File, encodingNote: string, parsed: NormalizedCs
     respond({
       id,
       type: 'opt-out-needed',
-      metadata: { fileName: file.name, headers: parsed.headers, columns, encodingNote },
+      metadata: {
+        fileName: file.name,
+        rowCount: parsed.rows.length,
+        headers: parsed.headers,
+        columns,
+        encodingNote,
+      },
     });
     return;
   }
@@ -283,7 +372,7 @@ async function processFile(file: File, id: number) {
   const bytes = await readFileBytes(file, id);
   if (!bytes) return;
   const decoded = decodeCsvBytes(bytes);
-  const parsed = parseCsvText(decoded.text);
+  const parsed = parseCsvText(decoded.text, id);
   if (typeof parsed === 'string') {
     sendError(id, parsed);
     return;
@@ -299,6 +388,9 @@ workerScope.onmessage = (event) => {
     processFile(event.data.file, event.data.id).catch(() => {
       sendError(event.data.id, 'Could not check this file. Try a smaller CSV.');
     });
+  } else if (event.data.type === 'preview-opt-out-column') {
+    currentRequestId = event.data.id;
+    previewOptOutColumn(event.data.id, event.data.column);
   } else {
     currentRequestId = event.data.id;
     resolveOptOut(event.data.resolution);

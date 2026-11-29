@@ -23,6 +23,7 @@ export interface ColumnMapping {
   email: string | null;
   optOut: string | null;
   optOutMode: OptOutMode;
+  optOutValues: string[] | null;
   optOutConfidence: ColumnConfidence;
   firstName: string | null;
   lastName: string | null;
@@ -38,6 +39,7 @@ export interface Member {
   email: string;
   optOut: string;
   optOutMode: OptOutMode;
+  optOutValues: string[] | null;
   phoneValue: string;
   phone: PhoneResult | null;
   hasExtraValues: boolean;

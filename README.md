@@ -14,6 +14,8 @@ Choose a CSV or try the sample list. List Check checks phone numbers, duplicate 
 
 If an opt-out column isn't recognized, List Check pauses before showing results. Choose the right column or confirm that the list has no opt-outs. Unfamiliar opt-out values stay in the review list.
 
+The review table groups shared email and phone findings where possible, and shows the affected rows, people, value, what was found, and what to do next. When you select an opt-out column, List Check previews the values and their counts before you continue.
+
 ## What it doesn't do
 
 - It doesn't merge or remove people from your list.
@@ -25,7 +27,8 @@ Your selected CSV is read in your browser. Downloads are created on your device.
 ## How it works
 
 ```text
-CSV file → decode text → parse rows → map columns → check people
+CSV file → decode text → parse rows → map columns → confirm opt-outs if needed
+         → check people
          → ready / review / opted-out buckets → download CSVs
 ```
 
@@ -53,6 +56,8 @@ The interface uses a contrast-checked palette, Atkinson Hyperlegible type, and a
 ## Limits
 
 Files are limited to 50 MB and 500,000 rows. The app is tested with lists of up to 100,000 people; split larger lists into smaller files.
+
+Downloads add a leading apostrophe to formula-like source values and review reasons to prevent spreadsheets from executing them. The cleaned `phone_clean` column is left unchanged for importing.
 
 ## Testing
 

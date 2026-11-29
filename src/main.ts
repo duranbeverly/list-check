@@ -8,7 +8,7 @@ import { connectNavigation } from './ui/navigation';
 import { connectOptOutPanel } from './ui/optOutPanel';
 import { connectReportController } from './ui/reportController';
 import { connectUpload } from './ui/upload';
-import type { WorkerRequest, WorkerResponse } from './workerProtocol';
+import type { WorkerRequest, WorkerResultResponse } from './workerProtocol';
 
 let requestId = 0;
 
@@ -19,16 +19,18 @@ const upload = connectUpload({
 });
 let reportController: ReturnType<typeof connectReportController>;
 const optOutPanel = connectOptOutPanel({
-  useColumn: (column, mode) => resolveOptOut({ column, mode }),
+  useColumn: (column, values) => resolveOptOut({ column, values }),
   confirmNone: () => resolveOptOut({ column: null, mode: 'none' }),
+  previewColumn: (column) => processing.previewOptOutColumn(requestId, column),
+  chooseFile: () => upload.chooseFile(),
   change: () => reportController.changeOptOut(),
 });
 const navigation = connectNavigation(resetToStepOne);
 reportController = connectReportController({ upload, optOutPanel, navigation });
 const processing = connectProcessing({
-  progress(id) {
+  progress(id, progress) {
     if (id !== requestId || !processing.isActive()) return;
-    upload.setStatus('Still checking your list…', 'loading');
+    upload.setProgress(progress);
     upload.setCancelVisible(true);
   },
   response: handleWorkerResponse,
@@ -49,18 +51,28 @@ function resetToStepOne() {
   upload.reset();
 }
 
-function showFileError(message: string) {
+function showFileError(message: string, title?: string, columns: string[] = []) {
   stopWorker();
   reportController.clear();
-  upload.setStatus(message, 'error');
+  navigation.showChooseStep();
+  upload.showError(title ?? "We couldn't check this file", message, columns);
   upload.focusStatus();
 }
 
-function handleWorkerResponse(response: WorkerResponse) {
+function handleWorkerResponse(response: WorkerResultResponse) {
   if (response.id !== requestId) return;
+  if (response.type === 'empty-list') {
+    upload.showHeaderOnly(response.metadata.headers);
+    upload.focusStatus();
+    return;
+  }
+  if (response.type === 'opt-out-preview') {
+    optOutPanel.showValueCounts(response.column, response.values, response.otherCount);
+    return;
+  }
   upload.setCancelVisible(false);
   if (response.type === 'error') {
-    showFileError(response.message);
+    showFileError(response.message, response.title, response.columns);
     return;
   }
   reportController.handleResponse(response);
@@ -69,6 +81,7 @@ function handleWorkerResponse(response: WorkerResponse) {
 function processFile(file: File) {
   requestId += 1;
   stopWorker();
+  navigation.showChooseStep();
   reportController.clear();
   upload.showExample(false);
   upload.setSelectedFile(file.name);
@@ -79,13 +92,13 @@ function processFile(file: File) {
   }
 
   const id = requestId;
-  upload.setStatus('Checking your list…', 'loading');
+  upload.setStatus('Checking your list…');
   processing.start(id, file);
 }
 
 function resolveOptOut(resolution: Extract<WorkerRequest, { type: 'resolve-opt-out' }>['resolution']) {
   if (!processing.isActive()) return;
-  upload.setStatus('Checking your list…', 'loading');
+  upload.setStatus('Checking your list…');
   processing.resolve(requestId, resolution);
 }
 
@@ -103,7 +116,7 @@ async function loadSample() {
   stopWorker();
   reportController.clear();
   upload.showExample(false);
-  upload.setStatus('Loading the sample list…', 'loading');
+  upload.setStatus('Loading the sample list…');
   const id = requestId;
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}sample-members.csv`);
