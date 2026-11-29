@@ -29,6 +29,13 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
+      # Tests run without the opt-out server. The site we publish gets its address,
+      # set under Settings > Secrets and variables > Actions > Variables.
+      - name: Build with the Action Network opt-out server
+        if: vars.VITE_OPTOUT_API_URL != ''
+        run: npm run build
+        env:
+          VITE_OPTOUT_API_URL: ${{ vars.VITE_OPTOUT_API_URL }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: dist
