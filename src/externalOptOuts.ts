@@ -122,6 +122,18 @@ export function describeExternalOptOuts(state: ExternalOptOutState, now: Date = 
   return `Also checked Action Network opt-outs, synced ${age} ago.`;
 }
 
+// Results are a snapshot. Once they're older than this, new Action Network opt-outs may be
+// missing, so the ready downloads ask for a fresh check. The server syncs every 15 minutes.
+export const RESULTS_MAX_AGE_MS = 60 * 60_000;
+
+export function resultsAreOld(checkedAt: number, now: number = Date.now()): boolean {
+  return now - checkedAt > RESULTS_MAX_AGE_MS;
+}
+
+export function describeOldResults(checkedAt: number, now: number = Date.now()): string {
+  return `These results are from ${describeAge(now - checkedAt)} ago. Check the file again to include the newest Action Network opt-outs.`;
+}
+
 function describeAge(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'}`;

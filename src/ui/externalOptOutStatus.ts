@@ -3,6 +3,8 @@
 import {
   canRequestSync,
   describeExternalOptOuts,
+  describeOldResults,
+  resultsAreOld,
   externalOptOutTone,
   needsTypedConfirmation,
   requestSync,
@@ -30,12 +32,39 @@ requestButton.addEventListener('click', async () => {
   requestButton.disabled = result !== 'failed';
 });
 
+// Results are a snapshot. If the page stays open past the limit (a tab left overnight),
+// say so and lock the ready downloads until the file is checked again.
+let checkedAt: number | null = null;
+let ageTimer: number | undefined;
+
+function checkAge() {
+  if (checkedAt === null || block.hidden || !resultsAreOld(checkedAt)) return;
+  block.dataset.tone = 'warning';
+  badge.textContent = BADGE_TEXT.warning;
+  text.textContent = describeOldResults(checkedAt);
+  requestButton.hidden = true;
+  requestStatus.textContent = '';
+  downloads.setResultsOld(true);
+}
+
+function stopAgeCheck() {
+  checkedAt = null;
+  window.clearInterval(ageTimer);
+  ageTimer = undefined;
+}
+
+// Background tabs slow their timers, so check again as soon as the tab is visible.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkAge();
+});
+
 export const externalOptOutStatus = {
   // Before results: say Action Network opt-outs are checked no matter what's picked.
   showSetupNote(state: ExternalOptOutState) {
     setupNote.hidden = state.kind === 'off';
   },
-  show(state: ExternalOptOutState) {
+  show(state: ExternalOptOutState, loadedAt: number = Date.now()) {
+    stopAgeCheck();
     const message = describeExternalOptOuts(state);
     block.hidden = message === '';
     downloads.setLocked(needsTypedConfirmation(state));
@@ -47,8 +76,12 @@ export const externalOptOutStatus = {
     requestButton.hidden = !canRequestSync(state);
     requestButton.disabled = false;
     requestStatus.textContent = '';
+    checkedAt = loadedAt;
+    checkAge();
+    ageTimer = window.setInterval(checkAge, 60_000);
   },
   hide() {
+    stopAgeCheck();
     block.hidden = true;
   },
 };

@@ -6,6 +6,9 @@ import {
   canRequestSync,
   describeExternalOptOuts,
   needsTypedConfirmation,
+  RESULTS_MAX_AGE_MS,
+  describeOldResults,
+  resultsAreOld,
   requestSync,
   type ExternalOptOutState,
   type ExternalOptOuts,
@@ -104,5 +107,26 @@ describe('freshness gating', () => {
     expect(await requestSync('https://api.example', ok)).toBe('started');
     expect(await requestSync('https://api.example', down)).toBe('failed');
     expect(await requestSync('', ok)).toBe('failed');
+  });
+});
+
+describe('old results', () => {
+  const checkedAt = Date.parse('2026-11-29T09:00:00Z');
+
+  it('treats results as old only after an hour', () => {
+    expect(RESULTS_MAX_AGE_MS).toBe(60 * 60_000);
+    expect(resultsAreOld(checkedAt, checkedAt + 59 * 60_000)).toBe(false);
+    expect(resultsAreOld(checkedAt, checkedAt + 60 * 60_000)).toBe(false);
+    expect(resultsAreOld(checkedAt, checkedAt + 61 * 60_000)).toBe(true);
+  });
+
+  it('catches a tab left open overnight', () => {
+    expect(resultsAreOld(checkedAt, checkedAt + 18 * 60 * 60_000)).toBe(true);
+  });
+
+  it('tells staff how old the results are and what to do', () => {
+    expect(describeOldResults(checkedAt, checkedAt + 3 * 60 * 60_000)).toBe(
+      'These results are from 3 hours ago. Check the file again to include the newest Action Network opt-outs.',
+    );
   });
 });

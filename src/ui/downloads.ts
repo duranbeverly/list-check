@@ -15,13 +15,21 @@ const optedOutButton = getRequiredElement('download-opted-out', HTMLButtonElemen
 const solidarityButton = getRequiredElement('download-solidarity-tech', HTMLButtonElement);
 const gate = getRequiredElement('confirm-gate', HTMLDivElement);
 const gateInput = getRequiredElement('confirm-gate-input', HTMLInputElement);
+const gateHint = getRequiredElement('confirm-gate-hint', HTMLParagraphElement);
+const UNTRUSTED_HINT = gateHint.textContent?.trim() ?? '';
+const OLD_RESULTS_HINT =
+  'These results are more than an hour old, so people who opted out in Action Network since then may still be on the ready list. Check the file again, or type CONTINUE to use these results.';
 let currentReport: DownloadReport | null = null;
 let locked = false;
+let resultsOld = false;
 
-// When Action Network opt-outs can't be trusted, the ready downloads wait for a typed CONTINUE.
+// When Action Network opt-outs can't be trusted, or the results are too old to include the newest
+// opt-outs, the ready downloads wait for a typed CONTINUE.
 function applyLock() {
-  const unlocked = !locked || gateInput.value.trim().toUpperCase() === 'CONTINUE';
-  gate.hidden = !locked || readyButton.hidden;
+  const needsConfirm = locked || resultsOld;
+  gateHint.textContent = resultsOld && !locked ? OLD_RESULTS_HINT : UNTRUSTED_HINT;
+  const unlocked = !needsConfirm || gateInput.value.trim().toUpperCase() === 'CONTINUE';
+  gate.hidden = !needsConfirm || readyButton.hidden;
   for (const button of [readyButton, solidarityButton]) {
     button.disabled = !unlocked;
     if (unlocked) button.removeAttribute('aria-describedby');
@@ -92,6 +100,13 @@ export const downloads = {
   },
   setLocked(value: boolean) {
     locked = value;
+    resultsOld = false;
+    gateInput.value = '';
+    applyLock();
+  },
+  setResultsOld(value: boolean) {
+    if (resultsOld === value) return;
+    resultsOld = value;
     gateInput.value = '';
     applyLock();
   },
@@ -103,5 +118,7 @@ export const downloads = {
     solidarityButton.hidden = true;
     gate.hidden = true;
     gateInput.value = '';
+    locked = false;
+    resultsOld = false;
   },
 };

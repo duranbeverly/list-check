@@ -13,8 +13,11 @@ import { connectUpload } from './ui/upload';
 import type { WorkerRequest, WorkerResultResponse } from './workerProtocol';
 
 let requestId = 0;
-// Loads once per visit. Stays 'off' (no request at all) unless VITE_OPTOUT_API_URL was set at build time.
-const externalOptOuts = loadExternalOptOuts();
+// Loaded again for every check, so a tab left open (or a check after "Request a sync") uses the
+// newest opt-outs. The hash download carries an ETag, so the browser's cache makes repeats cheap.
+// Stays 'off' (no request at all) unless VITE_OPTOUT_API_URL was set at build time.
+let externalOptOuts = loadExternalOptOuts();
+let optOutsLoadedAt = Date.now();
 void externalOptOuts.then(externalOptOutStatus.showSetupNote);
 
 const upload = connectUpload({
@@ -85,7 +88,8 @@ function handleWorkerResponse(response: WorkerResultResponse) {
 }
 
 async function showExternalOptOutNote() {
-  externalOptOutStatus.show(await externalOptOuts);
+  const loadedAt = optOutsLoadedAt;
+  externalOptOutStatus.show(await externalOptOuts, loadedAt);
 }
 
 function processFile(file: File) {
@@ -104,6 +108,8 @@ function processFile(file: File) {
   const id = requestId;
   externalOptOutStatus.hide();
   upload.setStatus('Checking your list…');
+  externalOptOuts = loadExternalOptOuts();
+  optOutsLoadedAt = Date.now();
   void externalOptOuts.then((state) => {
     if (id !== requestId) return;
     processing.start(id, file, state.kind === 'loaded' ? state.data.hashes : []);
