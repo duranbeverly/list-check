@@ -8,7 +8,7 @@ List Check makes a member list safe to text. It finds bad phone numbers, duplica
 |---|---|
 | ![List Check in light mode](./e2e/visual.spec.ts-snapshots/step-one-light.png) | ![List Check in dark mode](./e2e/visual.spec.ts-snapshots/step-one-dark.png) |
 
-**[Watch the 2-minute demo](https://www.loom.com/share/df035709d48c45869327055687bf8f57)**
+**[Watch the 3-minute demo](https://www.loom.com/share/df035709d48c45869327055687bf8f57)**
 
 ## The problem
 
